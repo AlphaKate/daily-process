@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Task, TaskCategory } from '../types';
+import React, { useState, useEffect } from 'react';
+import { Task, TaskCategory, MainTab } from '../types';
 import { TaskItem } from './TaskItem';
 import { GoalsTimelineModal } from './GoalsTimelineModal';
 import { CurriculumImportModal } from './CurriculumImportModal';
@@ -28,7 +28,6 @@ import {
   Plus,
   Flame,
   Target,
-  Coffee,
   CheckCheck,
   Calendar,
   Filter,
@@ -52,6 +51,7 @@ import {
 interface DailyProcessProps {
   tasks: Task[];
   currentDate: string;
+  activeTab?: MainTab;
   allTasks?: Task[];
   onToggleComplete: (task: Task) => void;
   onEditTask: (task: Task) => void;
@@ -66,6 +66,7 @@ interface DailyProcessProps {
   onOpenDriveFolderPrompt?: () => void;
   isSessionExpired?: boolean;
   onReconnectGoogle?: () => void;
+  onSuperCountChange?: (activeCount: number) => void;
 }
 
 const HEBREW_DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
@@ -77,6 +78,7 @@ const HEBREW_MONTHS = [
 export const DailyProcess: React.FC<DailyProcessProps> = ({
   tasks,
   currentDate,
+  activeTab = 'today',
   allTasks,
   onToggleComplete,
   onEditTask,
@@ -91,8 +93,9 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
   onOpenDriveFolderPrompt,
   isSessionExpired = false,
   onReconnectGoogle,
+  onSuperCountChange,
 }) => {
-  const [showDoneSection, setShowDoneSection] = useState(true);
+  const [showDoneSection, setShowDoneSection] = useState(false);
   const [goalsViewMode, setGoalsViewMode] = useState<'day' | 'week' | 'month'>('day');
   const [isTimelineModalOpen, setIsTimelineModalOpen] = useState(false);
   const [isCurriculumModalOpen, setIsCurriculumModalOpen] = useState(false);
@@ -118,6 +121,14 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
   const mustDoTasks = activeTasks.filter(t => t.category === 'must_do');
   const goalsTasks = activeTasks.filter(t => t.category === 'goals');
   const casualTasks = activeTasks.filter(t => t.category === 'casual');
+
+  const doneMustDoTasks = doneTasks.filter(t => t.category === 'must_do');
+  const doneGoalsTasks = doneTasks.filter(t => t.category === 'goals');
+  const doneCasualTasks = doneTasks.filter(t => t.category === 'casual');
+
+  const totalMustDoToday = mustDoTasks.length + doneMustDoTasks.length;
+  const mustDoProgressPct =
+    totalMustDoToday > 0 ? Math.round((doneMustDoTasks.length / totalMustDoToday) * 100) : 0;
 
   // All goals across all dates (for week and month views)
   const allGoals = masterTasks.filter(t => !t.isDeleted && t.category === 'goals');
@@ -283,9 +294,13 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
     setLocalTasksVersion(v => v + 1);
   };
 
-  // Operational Super List (To Do) handlers
+  // Operational Super List handlers
   const activeSuperItems = superItems.filter(i => !i.completed);
   const completedSuperItems = superItems.filter(i => i.completed);
+
+  useEffect(() => {
+    onSuperCountChange?.(activeSuperItems.length);
+  }, [activeSuperItems.length, onSuperCountChange]);
 
   const handleAddSuperItemInline = (e: React.FormEvent) => {
     e.preventDefault();
@@ -373,10 +388,10 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
       : goalsTasks.filter(g => g.milestoneTitle?.trim() === milestoneFilter);
 
   return (
-    <div className="space-y-6 pb-24">
-      {/* Morning Rollover Notification Banner */}
-      {overdueTasksCount !== undefined && overdueTasksCount > 0 && currentDate === getTodayDateString() && (
-        <div className="p-3 sm:p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/5 dark:from-amber-950/40 dark:via-orange-950/30 dark:to-slate-900 border border-amber-300 dark:border-amber-800 flex items-center justify-between gap-3 shadow-2xs animate-in fade-in">
+    <div className="space-y-5 pb-4">
+      {/* Morning Rollover Notification Banner - Today Tab Only */}
+      {activeTab === 'today' && !isSessionExpired && overdueTasksCount !== undefined && overdueTasksCount > 0 && currentDate === getTodayDateString() && (
+        <div className="p-3 sm:p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/5 dark:from-amber-950/40 dark:via-orange-950/30 dark:to-slate-900 border border-amber-300 dark:border-amber-800 flex items-center justify-between gap-3 shadow-sm animate-in fade-in">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <Sunrise className="w-4 h-4 stroke-[2.5]" />
@@ -393,7 +408,7 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
           <button
             type="button"
             onClick={onOpenMorningReview}
-            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold text-xs shrink-0 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold text-xs shrink-0 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <Sunrise className="w-3.5 h-3.5" />
             <span>סקור משימות</span>
@@ -401,9 +416,9 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
         </div>
       )}
 
-      {/* Birthday Celebration Banner - ONLY displayed on the day of the birthday for that person */}
-      {birthdaysCount > 0 && (
-        <div className="p-3 sm:p-3.5 rounded-2xl bg-gradient-to-r from-pink-500/15 via-rose-500/10 to-purple-500/10 dark:from-pink-950/40 dark:via-rose-950/30 dark:to-slate-900 border border-pink-300 dark:border-pink-800/80 flex items-center justify-between gap-3 shadow-2xs animate-in fade-in">
+      {/* Birthday Celebration Banner - ONLY displayed on Today Tab on the exact day of the birthday */}
+      {activeTab === 'today' && !isSessionExpired && birthdaysCount > 0 && (
+        <div className="p-3 sm:p-3.5 rounded-2xl bg-gradient-to-r from-pink-500/15 via-rose-500/10 to-purple-500/10 dark:from-pink-950/40 dark:via-rose-950/30 dark:to-slate-900 border border-pink-300 dark:border-pink-800/80 flex items-center justify-between gap-3 shadow-sm animate-in fade-in">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-pink-500/20 text-pink-600 dark:text-pink-400 flex items-center justify-center text-lg shrink-0">
               🎂
@@ -423,7 +438,7 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
             <button
               type="button"
               onClick={onOpenBirthdaysModal}
-              className="px-3 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-700 active:scale-95 text-white font-bold text-xs shrink-0 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-700 active:scale-95 text-white font-bold text-xs shrink-0 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <span>מרכז ברכות 💌</span>
             </button>
@@ -476,111 +491,176 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
         </div>
       ) : (
         <>
-          {/* GLOBAL VIEW CONTROLS (הרחב / כווץ הכל) */}
-          <div className="flex items-center justify-between text-xs px-1">
-            <span className="text-slate-400 font-medium">
-              {activeTasks.length} משימות מתוכננות להיום
-            </span>
-            <button
-              type="button"
-              onClick={() => setAllTasksExpanded(prev => (prev === true ? false : true))}
-              className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-300 transition-colors shadow-2xs cursor-pointer"
-            >
-              {allTasksExpanded ? <ChevronUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              <span>{allTasksExpanded ? 'כווץ הכל' : 'הרחב הכל'}</span>
-            </button>
-          </div>
+          {/* ========================================================== */}
+          {/* TAB 1: סדר היום (TODAY - MUST DO & CALENDAR MEETINGS)      */}
+          {/* ========================================================== */}
+          {activeTab === 'today' && (
+            <div className="space-y-4">
+              {/* Sleek M3 Daily Progress Strip */}
+              <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                      {mustDoTasks.length === 0 && totalMustDoToday > 0
+                        ? 'כל משימות היום הושלמו! 🎉'
+                        : `${mustDoTasks.length} פתוחות להיום`}
+                    </span>
+                    {totalMustDoToday > 0 && (
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+                        הושלמו {doneMustDoTasks.length}/{totalMustDoToday}
+                      </span>
+                    )}
+                  </div>
 
-      {/* 1. MUST DO SECTION */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-              <Flame className="w-4 h-4 stroke-[2.5]" />
-            </div>
-            <div>
-              <div className="flex items-center flex-wrap gap-2">
-                <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <span>Must Do</span>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300">
-                    {mustDoTasks.length}
-                  </span>
-                </h2>
-                {calendarMeetingsCount > 0 && (
-                  <span
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shadow-2xs"
-                    title="פגישות שסונכרנו מיומן Google Calendar להיום"
-                  >
-                    <Calendar className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                    <span>
-                      {calendarMeetingsCount === 1
-                        ? 'פגישה 1 מסונכרנת'
-                        : `${calendarMeetingsCount} פגישות מסונכרנות`}
-                    </span>
-                  </span>
-                )}
-                {/* Birthdays Pill & Direct Modal Trigger - only shown when someone has a birthday today */}
-                {birthdaysCount > 0 && onOpenBirthdaysModal && (
-                  <button
-                    type="button"
-                    onClick={onOpenBirthdaysModal}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full bg-pink-50 hover:bg-pink-100 dark:bg-pink-950/70 dark:hover:bg-pink-900/60 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800 shadow-2xs transition-all cursor-pointer"
-                    title="לחצי לפתיחת לוח ימי הולדת וברכות 🎂"
-                  >
-                    <span className="text-sm leading-none">🎂</span>
-                    <span>
-                      {birthdaysCount === 1
-                        ? `יום הולדת ל${extractBirthdayPersonName(birthdayTasksForDay[0].title, birthdayTasksForDay[0].contactName)} 🎉`
-                        : `${birthdaysCount} ימי הולדת היום 🎉`}
-                    </span>
-                  </button>
+                  {(mustDoTasks.length > 0 || doneMustDoTasks.length > 0) && (
+                    <button
+                      type="button"
+                      onClick={() => setAllTasksExpanded(prev => (prev === true ? false : true))}
+                      className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-300 transition-colors cursor-pointer shrink-0"
+                    >
+                      {allTasksExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                      <span>{allTasksExpanded ? 'כווץ הכל' : 'הרחב הכל'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {totalMustDoToday > 0 && (
+                  <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                      style={{ width: `${mustDoProgressPct}%` }}
+                    />
+                  </div>
                 )}
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                פגישות, התחייבויות קריטיות ודברים שחייבים לקרות היום
-              </p>
+
+              {/* Must Do Section */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                      <Flame className="w-4 h-4 stroke-[2.5]" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center flex-wrap gap-2">
+                        <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                          <span>סדר היום • Must Do</span>
+                          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300">
+                            {mustDoTasks.length}
+                          </span>
+                        </h2>
+                        {calendarMeetingsCount > 0 && (
+                          <span
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
+                            title="פגישות שסונכרנו מיומן Google Calendar להיום"
+                          >
+                            <Calendar className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                            <span>
+                              {calendarMeetingsCount === 1
+                                ? 'פגישה 1 מסונכרנת'
+                                : `${calendarMeetingsCount} פגישות מסונכרנות`}
+                            </span>
+                          </span>
+                        )}
+                        {/* Birthdays Pill & Direct Modal Trigger - only shown when someone has a birthday today */}
+                        {birthdaysCount > 0 && onOpenBirthdaysModal && (
+                          <button
+                            type="button"
+                            onClick={onOpenBirthdaysModal}
+                            className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full bg-pink-50 hover:bg-pink-100 dark:bg-pink-950/70 dark:hover:bg-pink-900/60 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800 transition-all cursor-pointer"
+                            title="לחצי לפתיחת לוח ימי הולדת וברכות 🎂"
+                          >
+                            <span className="text-sm leading-none">🎂</span>
+                            <span>
+                              {birthdaysCount === 1
+                                ? `יום הולדת ל${extractBirthdayPersonName(birthdayTasksForDay[0].title, birthdayTasksForDay[0].contactName)} 🎉`
+                                : `${birthdaysCount} ימי הולדת היום 🎉`}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        פגישות, התחייבויות קריטיות ודברים שחייבים לקרות היום
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {mustDoTasks.length === 0 ? (
+                  <div className="text-center py-8 px-4 bg-white/70 dark:bg-slate-900/60 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-xs">
+                    אין משימות חובה להיום. לחצי על + להוספת משימה או פגישה.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {mustDoTasks.map(task => (
+                      <TaskItem
+                        key={task.id}
+                        task={task}
+                        onToggleComplete={onToggleComplete}
+                        onEdit={onEditTask}
+                        onDeleteRequest={onDeleteRequest}
+                        onUpdateTask={handleInPlaceTaskUpdate}
+                        forceExpanded={allTasksExpanded}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Collapsible Done Must Do Section */}
+              {doneMustDoTasks.length > 0 && (
+                <section className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowDoneSection(prev => !prev)}
+                    className="w-full flex items-center justify-between text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white py-1 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      <CheckCheck className="w-4 h-4 text-emerald-500" />
+                      <span className="text-xs sm:text-sm font-bold">
+                        הושלמו היום ({doneMustDoTasks.length})
+                      </span>
+                    </div>
+                    {showDoneSection ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </button>
+
+                  {showDoneSection && (
+                    <div className="space-y-2.5 pt-1">
+                      {doneMustDoTasks.map(task => (
+                        <TaskItem
+                          key={task.id}
+                          task={task}
+                          onToggleComplete={onToggleComplete}
+                          onEdit={onEditTask}
+                          onDeleteRequest={onDeleteRequest}
+                          onUpdateTask={handleInPlaceTaskUpdate}
+                          forceExpanded={allTasksExpanded}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
             </div>
-          </div>
-          <button
-            onClick={() => onQuickAddTask('must_do')}
-            className="p-1.5 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg flex items-center gap-1 font-semibold transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span className="hidden sm:inline">הוסף</span>
-          </button>
-        </div>
+          )}
 
-        {mustDoTasks.length === 0 ? (
-          <div className="text-center py-6 px-4 bg-white/60 dark:bg-slate-850/60 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 text-xs">
-            אין משימות Must Do להיום. הוסף/י משימה או פגישה בלחיצה על +
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {mustDoTasks.map(task => (
-              <TaskItem
-                key={task.id}
-                task={task}
-                onToggleComplete={onToggleComplete}
-                onEdit={onEditTask}
-                onDeleteRequest={onDeleteRequest}
-                onUpdateTask={handleInPlaceTaskUpdate}
-                forceExpanded={allTasksExpanded}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* 2. GOALS SECTION (התפתחות אישית & תכנון לוח זמנים: יום | שבוע | חודש) */}
-      <section className="space-y-3">
+      {/* ========================================================== */}
+      {/* TAB 2: יעדים ולמידה (GOALS & GOOGLELM NOTEBOOKS)           */}
+      {/* ========================================================== */}
+      {activeTab === 'goals' && (
+      <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0 w-full">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
               <Target className="w-4 h-4 stroke-[2.5]" />
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
-                <span className="truncate">Goals (התפתחות אישית ויעדים)</span>
+                <span className="truncate">יעדים והתפתחות</span>
                 <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 shrink-0">
                   {goalsViewMode === 'day'
                     ? goalsTasks.length
@@ -730,28 +810,45 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
 
         {/* === A. DAY VIEW === */}
         {goalsViewMode === 'day' && (
-          <div>
+          <div className="space-y-3">
+            {filteredGoalsForDay.length > 0 && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setAllTasksExpanded(prev => (prev === true ? false : true))}
+                  className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-300 transition-colors cursor-pointer"
+                >
+                  {allTasksExpanded ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                  <span>{allTasksExpanded ? 'כווץ הכל' : 'הרחב הכל'}</span>
+                </button>
+              </div>
+            )}
+
             {filteredGoalsForDay.length === 0 ? (
               <div className="text-center py-6 px-4 bg-white/60 dark:bg-slate-850/60 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 text-xs space-y-2">
                 <p>לא תוכננו יעדי התפתחות להיום.</p>
                 <div className="flex items-center justify-center gap-2">
                   <button
                     onClick={() => setGoalsViewMode('week')}
-                    className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline"
+                    className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline cursor-pointer"
                   >
                     צפה ביעדי השבוע 📅
                   </button>
                   <span>•</span>
                   <button
                     onClick={() => onQuickAddTask('goals')}
-                    className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline"
+                    className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline cursor-pointer"
                   >
                     הוסף יעד להיום +
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {filteredGoalsForDay.map(task => (
                   <TaskItem
                     key={task.id}
@@ -1110,44 +1207,97 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
             </div>
           </div>
         )}
-      </section>
+        {/* Collapsible Done Goals Section */}
+        {goalsViewMode === 'day' && doneGoalsTasks.length > 0 && (
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <button
+              type="button"
+              onClick={() => setShowDoneSection(prev => !prev)}
+              className="w-full flex items-center justify-between text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white py-1 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <CheckCheck className="w-4 h-4 text-emerald-500" />
+                <span className="text-xs sm:text-sm font-bold">
+                  יעדים שהושלמו היום ({doneGoalsTasks.length})
+                </span>
+              </div>
+              {showDoneSection ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
 
-      {/* 3. CASUAL SECTION */}
-      <section className="space-y-3">
+            {showDoneSection && (
+              <div className="space-y-2.5 pt-1">
+                {doneGoalsTasks.map(task => (
+                  <TaskItem
+                    key={task.id}
+                    task={task}
+                    onToggleComplete={onToggleComplete}
+                    onEdit={onEditTask}
+                    onDeleteRequest={onDeleteRequest}
+                    onUpdateTask={handleInPlaceTaskUpdate}
+                    forceExpanded={allTasksExpanded}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+      )}
+
+      {/* ========================================================== */}
+      {/* TAB 3: רשימות וסופר (LISTS & SUPER)                        */}
+      {/* ========================================================== */}
+      {activeTab === 'lists' && (
+      <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center">
-              <Coffee className="w-4 h-4 stroke-[2.5]" />
+            <div className="w-8 h-8 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+              <ShoppingBag className="w-4 h-4 stroke-[2.5]" />
             </div>
             <div>
               <div className="flex items-center flex-wrap gap-2">
                 <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <span>Casual (שוטף & סידורים)</span>
+                  <span>רשימות וסופר</span>
                   <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300">
-                    {casualTasks.length}
+                    {casualViewMode === 'today' ? casualTasks.length : activeSuperItems.length}
                   </span>
                 </h2>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                סידורים אישיים וקניות מתוך רשימת "סופר" (Microsoft To Do)
+                סידורים אישיים ורשימת קניות
               </p>
             </div>
           </div>
 
-          {/* Sub-view switcher & actions */}
+          {/* Sub-view switcher & expand/collapse */}
           <div className="flex items-center gap-1.5 self-end sm:self-auto flex-wrap">
+            {casualViewMode === 'today' && (casualTasks.length > 0 || doneCasualTasks.length > 0) && (
+              <button
+                type="button"
+                onClick={() => setAllTasksExpanded(prev => (prev === true ? false : true))}
+                className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-300 transition-colors cursor-pointer"
+              >
+                {allTasksExpanded ? (
+                  <ChevronUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+                <span>{allTasksExpanded ? 'כווץ הכל' : 'הרחב הכל'}</span>
+              </button>
+            )}
+
             <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setCasualViewMode('today')}
-                className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${
+                className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                   casualViewMode === 'today'
-                    ? 'bg-white dark:bg-slate-700 text-sky-700 dark:text-sky-300 shadow-2xs font-bold'
+                    ? 'bg-white dark:bg-slate-700 text-sky-700 dark:text-sky-300 shadow-sm font-bold'
                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <span>להיום</span>
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300">
+                <span>סידורים להיום</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300">
                   {casualTasks.length}
                 </span>
               </button>
@@ -1155,32 +1305,19 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
               <button
                 type="button"
                 onClick={() => setCasualViewMode('super')}
-                className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${
+                className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                   casualViewMode === 'super'
-                    ? 'bg-white dark:bg-slate-700 text-sky-700 dark:text-sky-300 shadow-2xs font-bold'
+                    ? 'bg-white dark:bg-slate-700 text-sky-700 dark:text-sky-300 shadow-sm font-bold'
                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <ListTodo className="w-3.5 h-3.5 text-sky-500" />
                 <span>רשימת סופר</span>
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300">
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300">
                   {activeSuperItems.length}
                 </span>
               </button>
             </div>
-
-            {/* Quick Add Casual Task */}
-            {casualViewMode === 'today' && (
-              <button
-                type="button"
-                onClick={() => onQuickAddTask('casual')}
-                className="p-1.5 text-xs text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 rounded-lg flex items-center gap-1 font-semibold transition-colors"
-                title="הוסף סידור שוטף חדש"
-              >
-                <Plus className="w-4 h-4" />
-                <span className="hidden sm:inline">הוסף</span>
-              </button>
-            )}
           </div>
         </div>
 
@@ -1212,7 +1349,7 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
                 <div className="flex items-center gap-2 text-sky-900 dark:text-sky-200">
                   <ShoppingBag className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                   <span>
-                    ברשימת "סופר" (To Do) ממתינים <strong>{activeSuperItems.length}</strong> פריטים לקנייה/ביצוע
+                    ברשימת "סופר" ממתינים <strong>{activeSuperItems.length}</strong> פריטים לקנייה/ביצוע
                   </span>
                 </div>
                 <button
@@ -1262,18 +1399,53 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
                 ))}
               </div>
             )}
+
+            {/* Collapsible Done Casual Section */}
+            {doneCasualTasks.length > 0 && (
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setShowDoneSection(prev => !prev)}
+                  className="w-full flex items-center justify-between text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white py-1 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2">
+                    <CheckCheck className="w-4 h-4 text-emerald-500" />
+                    <span className="text-xs sm:text-sm font-bold">
+                      סידורים שהושלמו היום ({doneCasualTasks.length})
+                    </span>
+                  </div>
+                  {showDoneSection ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
+
+                {showDoneSection && (
+                  <div className="space-y-2.5 pt-1">
+                    {doneCasualTasks.map(task => (
+                      <TaskItem
+                        key={task.id}
+                        task={task}
+                        onToggleComplete={onToggleComplete}
+                        onEdit={onEditTask}
+                        onDeleteRequest={onDeleteRequest}
+                        onUpdateTask={handleInPlaceTaskUpdate}
+                        forceExpanded={allTasksExpanded}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
-        {/* === VIEW 2: EMBEDDED OPERATIONAL TO DO LIST ("סופר") === */}
+        {/* === VIEW 2: EMBEDDED OPERATIONAL LIST ("רשימת סופר") === */}
         {casualViewMode === 'super' && (
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-850 border border-sky-200/80 dark:border-sky-900/60 shadow-xs space-y-3.5">
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-850 border border-sky-200/80 dark:border-sky-900/60 shadow-sm space-y-3.5">
             {/* Toolbar */}
             <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 dark:border-slate-800 pb-2.5">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                   <ListTodo className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                  <span>רשימת "סופר" (To Do)</span>
+                  <span>רשימת סופר</span>
                 </span>
                 <span className="text-[11px] text-slate-400 font-medium">
                   {activeSuperItems.length} פתוחים • {completedSuperItems.length} הושלמו
@@ -1286,23 +1458,23 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
                   type="button"
                   onClick={handleSyncSuperInline}
                   disabled={isSuperSyncing}
-                  className="px-2.5 py-1 text-xs font-semibold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 rounded-xl border border-sky-200 dark:border-sky-800 flex items-center gap-1 transition-colors disabled:opacity-50"
+                  className="px-2.5 py-1 text-xs font-semibold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 rounded-xl border border-sky-200 dark:border-sky-800 flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
                   title="סנכרן רשימת סופר מול Drive"
                 >
                   <RefreshCw className={`w-3 h-3 ${isSuperSyncing ? 'animate-spin' : ''}`} />
                   <span>{isSuperSyncing ? 'מסנכרן...' : 'סנכרן'}</span>
                 </button>
 
-                {/* External link to Microsoft To Do */}
+                {/* External link */}
                 <a
                   href={SUPER_LIST_INVITE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-2.5 py-1 text-xs text-slate-500 hover:text-sky-600 dark:text-slate-400 dark:hover:text-sky-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors flex items-center gap-1 font-medium"
-                  title="פתח באפליקציית Microsoft To Do"
+                  title="פתח קישור חיצוני לרשימה"
                 >
                   <ExternalLink className="w-3 h-3" />
-                  <span className="hidden sm:inline">ב-To Do</span>
+                  <span className="hidden sm:inline">קישור חיצוני</span>
                 </a>
               </div>
             </div>
@@ -1415,39 +1587,6 @@ export const DailyProcess: React.FC<DailyProcessProps> = ({
           </div>
         )}
       </section>
-
-      {/* 4. DONE SECTION (משימות שבוצעו) */}
-      {doneTasks.length > 0 && (
-        <section className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
-          <button
-            onClick={() => setShowDoneSection(prev => !prev)}
-            className="w-full flex items-center justify-between text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white py-1 transition-colors"
-          >
-            <div className="flex items-center gap-2">
-              <CheckCheck className="w-4 h-4 text-emerald-500" />
-              <span className="text-xs sm:text-sm font-bold">
-                הושלמו היום ({doneTasks.length})
-              </span>
-            </div>
-            {showDoneSection ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </button>
-
-          {showDoneSection && (
-            <div className="space-y-2.5 pt-1">
-              {doneTasks.map(task => (
-                <TaskItem
-                  key={task.id}
-                  task={task}
-                  onToggleComplete={onToggleComplete}
-                  onEdit={onEditTask}
-                  onDeleteRequest={onDeleteRequest}
-                  onUpdateTask={handleInPlaceTaskUpdate}
-                  forceExpanded={allTasksExpanded}
-                />
-              ))}
-            </div>
-          )}
-        </section>
       )}
       </>
       )}

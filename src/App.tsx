@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Task, TaskCategory, AppSettings } from './types';
+import { Task, TaskCategory, AppSettings, MainTab } from './types';
 import {
   getStoredTasks,
   saveStoredTasks,
@@ -33,11 +33,13 @@ import {
 } from './services/googleDrive';
 import { updateGoogleDocGoalStatus } from './services/googleDocs';
 import { syncCalendarEventsToTasks, createGoogleCalendarEvent } from './services/googleCalendar';
-import { syncSuperListWithDrive } from './services/superListStorage';
+import { syncSuperListWithDrive, getSuperListItems } from './services/superListStorage';
 import { syncContactsBirthdaysToTasks, isBirthdayTaskCheck } from './services/googleContacts';
 import { checkUrlForMicrosoftToken, getStoredMicrosoftToken, logoutMicrosoft } from './services/microsoftAuth';
 import { getSelectedToDoList, updateMicrosoftTaskStatus } from './services/microsoftToDo';
 import { Header } from './components/Header';
+import { NavigationBottomBar } from './components/NavigationBottomBar';
+import { FloatingActionButton } from './components/FloatingActionButton';
 import { DailyProcess } from './components/DailyProcess';
 import { StatsView } from './components/StatsView';
 import { TaskModal } from './components/TaskModal';
@@ -66,6 +68,10 @@ export const App: React.FC = () => {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [currentDate, setCurrentDate] = useState<string>(getTodayDateString());
   const [activeView, setActiveView] = useState<'process' | 'stats'>('process');
+  const [activeTab, setActiveTab] = useState<MainTab>('today');
+  const [superActiveCount, setSuperActiveCount] = useState<number>(
+    () => getSuperListItems().filter(i => !i.completed).length
+  );
   
   // Theme state
   const [settings, setSettings] = useState<AppSettings>(getAppSettings);
@@ -260,13 +266,14 @@ export const App: React.FC = () => {
           console.warn('Google Drive sync warning:', driveErr);
         }
 
-        // 4. Sync Super List (To Do) -> Drive
+        // 4. Sync Super List -> Drive
         try {
           const superResult = await syncSuperListWithDrive(
             driveFolderId,
             tokenObj.access_token
           );
           superCount = superResult.syncCount;
+          setSuperActiveCount(getSuperListItems().filter(i => !i.completed).length);
         } catch (superErr: any) {
           console.warn('Super list Drive sync warning:', superErr);
         }
@@ -1164,6 +1171,11 @@ export const App: React.FC = () => {
 
   const filteredTasksForDate = tasks.filter(t => !t.isDeleted && t.date === currentDate);
 
+  const todayActiveCount = filteredTasksForDate.filter(t => !t.completed && t.category === 'must_do').length;
+  const goalsActiveCount = filteredTasksForDate.filter(t => !t.completed && t.category === 'goals').length;
+  const casualActiveCount = filteredTasksForDate.filter(t => !t.completed && t.category === 'casual').length;
+  const listsActiveCount = casualActiveCount + superActiveCount;
+
   const birthdaysTodayCount = tasks.filter(
     t => !t.isDeleted && t.date === currentDate && isBirthdayTaskCheck(t)
   ).length;
@@ -1178,7 +1190,6 @@ export const App: React.FC = () => {
         onViewChange={setActiveView}
         isDark={isDark}
         onToggleTheme={handleToggleTheme}
-        onOpenAddTask={() => handleOpenAddTask('must_do')}
         overdueTasksCount={overdueTasks.length}
         onOpenMorningReview={() => setIsMorningReviewOpen(true)}
         onOpenBirthdaysModal={() => setIsBirthdaysModalOpen(true)}
@@ -1191,7 +1202,6 @@ export const App: React.FC = () => {
         onLogoutGoogle={handleLogoutGoogle}
         onOpenNotificationSettings={() => setIsNotificationSettingsOpen(true)}
         areNotificationsEnabled={notificationPrefs.enabled}
-        onOpenVoiceTask={() => setIsVoiceModalOpen(true)}
         onOpenSecurityModal={() => setIsSecurityModalOpen(true)}
         onOpenPrivacyLegal={() => setIsPrivacyLegalModalOpen(true)}
         onOpenDisplaySettings={() => setIsDisplaySettingsOpen(true)}
@@ -1199,7 +1209,7 @@ export const App: React.FC = () => {
 
       {/* Floating Notification Toast */}
       {notification && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 max-w-md w-[92%] animate-in slide-in-from-top duration-300">
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-md w-[92%] animate-in slide-in-from-top duration-300">
           <div
             className={`p-3.5 rounded-2xl shadow-xl border flex items-center justify-between gap-3 text-xs font-semibold ${
               notification.type === 'success'
@@ -1233,6 +1243,7 @@ export const App: React.FC = () => {
           <DailyProcess
             tasks={filteredTasksForDate}
             currentDate={currentDate}
+            activeTab={activeTab}
             allTasks={tasks}
             onToggleComplete={handleToggleComplete}
             onEditTask={handleEditTask}
@@ -1247,6 +1258,7 @@ export const App: React.FC = () => {
             onOpenDriveFolderPrompt={() => setIsDrivePromptOpen(true)}
             isSessionExpired={isSessionExpired}
             onReconnectGoogle={handleConnectGoogle}
+            onSuperCountChange={setSuperActiveCount}
           />
         ) : (
           <StatsView
@@ -1256,8 +1268,8 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      {/* Footer with direct Privacy Policy & Open Source Licenses link */}
-      <footer className="w-full max-w-4xl mx-auto px-4 py-6 mt-8 border-t border-slate-200/60 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+      {/* Footer with direct Privacy Policy & Open Source Licenses link (clears bottom nav + FAB) */}
+      <footer className="w-full max-w-4xl mx-auto px-4 pt-5 pb-28 mt-6 border-t border-slate-200/60 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
         <span className="font-semibold text-slate-700 dark:text-slate-300">יומי & התפתחות</span>
         <span>•</span>
         <button
@@ -1274,6 +1286,31 @@ export const App: React.FC = () => {
           <span>מרכז אבטחה וחירום 🛡️</span>
         </button>
       </footer>
+
+      {/* M3 Dual Floating Action Button (Quick Add + Voice Input) */}
+      {activeView === 'process' && !isSessionExpired && (
+        <FloatingActionButton
+          activeTab={activeTab}
+          onAddTask={(category) => handleOpenAddTask(category)}
+          onOpenVoiceTask={() => setIsVoiceModalOpen(true)}
+        />
+      )}
+
+      {/* M3 Fixed Bottom Navigation Bar */}
+      <NavigationBottomBar
+        activeTab={activeTab}
+        isStatsView={activeView === 'stats'}
+        todayCount={isSessionExpired ? 0 : todayActiveCount}
+        goalsCount={isSessionExpired ? 0 : goalsActiveCount}
+        listsCount={isSessionExpired ? 0 : listsActiveCount}
+        onSelectTab={(tab) => {
+          setActiveTab(tab);
+          if (activeView !== 'process') {
+            setActiveView('process');
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
 
       {/* Add / Edit Task Modal */}
       <TaskModal

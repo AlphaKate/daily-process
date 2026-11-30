@@ -1,5 +1,7 @@
 export type TaskCategory = 'must_do' | 'goals' | 'casual';
 
+export type MainTab = 'today' | 'goals' | 'lists';
+
 export type GoalLifecycleStatus = 'active' | 'in_preparation' | 'archived' | 'completed';
 
 export interface NotebookStage {
