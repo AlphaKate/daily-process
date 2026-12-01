@@ -9,7 +9,8 @@ import {
   checkUnfinishedPreviousTasks,
   ensureAssertivePracticePlanSeeded,
   performEmergencyLocalWipe,
-  loadStoredTasksSecure
+  loadStoredTasksSecure,
+  formatDateDisplayHebrew
 } from './services/storage';
 import {
   initGoogleTokenClient,
@@ -831,26 +832,35 @@ export const App: React.FC = () => {
     const now = new Date().toISOString();
     const targetTitle = taskData.title.trim() || 'משימה קולית';
     const targetDate = taskData.date || currentDate;
+    const formattedDateLabel = formatDateDisplayHebrew(targetDate);
+
+    // Ensure Must Do / סדר היום tab is visible immediately so the new voice reminder is shown
+    setActiveTab('today');
+    if (activeView !== 'process') {
+      setActiveView('process');
+    }
+
+    const buildLocalVoiceTask = (): Task => ({
+      id: `voice-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+      title: targetTitle,
+      category: 'must_do',
+      completed: false,
+      date: targetDate,
+      time: taskData.time,
+      createdAt: now,
+      updatedAt: now
+    });
 
     // If voice task requested calendar sync
     if (taskData.addToCalendar) {
       const token = getStoredToken();
       if (!token?.access_token) {
-        // Not connected to Google! Save locally to Must Do
-        const newTask: Task = {
-          id: `voice-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-          title: targetTitle,
-          category: 'must_do',
-          completed: false,
-          date: targetDate,
-          time: taskData.time,
-          createdAt: now,
-          updatedAt: now
-        };
-        const updated = [newTask, ...tasks];
+        const updated = [buildLocalVoiceTask(), ...tasks];
         persistTasks(updated);
         showToast(
-          'המשימה נשמרה ב-Must Do, אך לא סונכרנה ליומן (אינך מחובר/ת לחשבון Google). יש להתחבר ל-Google לסנכרון.',
+          taskData.time
+            ? `⏰ תזכורת נשמרה ב-Must Do (${formattedDateLabel} בשעה ${taskData.time}), אך לא סונכרנה ליומן (יש להתחבר ל-Google).`
+            : 'המשימה נשמרה ב-Must Do, אך לא סונכרנה ליומן (אינך מחובר/ת לחשבון Google). יש להתחבר ל-Google לסנכרון.',
           'warning'
         );
         return;
@@ -879,7 +889,9 @@ export const App: React.FC = () => {
         const updated = [newGcalTask, ...tasks];
         persistTasks(updated);
         showToast(
-          `משימה קולית נוצרה וסונכרנה ליומן Google לתאריך ${targetDate}${taskData.time ? ` בשעה ${taskData.time}` : ''}! 📅`,
+          taskData.time
+            ? `⏰ תזכורת קולית נוספה וסונכרנה ליומן Google ל-${formattedDateLabel} בשעה ${taskData.time}! 📅`
+            : `משימה קולית נוצרה וסונכרנה ליומן Google ל-${formattedDateLabel}! 📅`,
           'success'
         );
 
@@ -899,27 +911,17 @@ export const App: React.FC = () => {
           localStorage.removeItem('google_oauth_token_v1');
         }
 
-        const newTask: Task = {
-          id: `voice-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-          title: targetTitle,
-          category: 'must_do',
-          completed: false,
-          date: targetDate,
-          time: taskData.time,
-          createdAt: now,
-          updatedAt: now
-        };
-        const updated = [newTask, ...tasks];
+        const updated = [buildLocalVoiceTask(), ...tasks];
         persistTasks(updated);
 
         if (isAuthError) {
           showToast(
-            'המשימה נשמרה מקומית. הרשאת כתיבה ליומן Google חסרה או פגה — נא להתחבר מחדש לחשבון Google.',
+            'התזכורת נשמרה מקומית ב-Must Do. הרשאת כתיבה ליומן Google חסרה או פגה — נא להתחבר מחדש לחשבון Google.',
             'error'
           );
         } else {
           showToast(
-            `המשימה נשמרה מקומית. שגיאה ביצירת אירוע ביומן: ${err.message || 'שגיאת רשת'}.`,
+            `התזכורת נשמרה מקומית ב-Must Do. שגיאה ביצירת אירוע ביומן: ${err.message || 'שגיאת רשת'}.`,
             'error'
           );
         }
@@ -927,21 +929,13 @@ export const App: React.FC = () => {
       }
     }
 
-    // Standard voice task save
-    const newTask: Task = {
-      id: `voice-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-      title: targetTitle,
-      category: 'must_do',
-      completed: false,
-      date: targetDate,
-      time: taskData.time,
-      createdAt: now,
-      updatedAt: now
-    };
-    const updated = [newTask, ...tasks];
+    // Standard voice reminder/task save
+    const updated = [buildLocalVoiceTask(), ...tasks];
     persistTasks(updated);
     showToast(
-      `משימת Must Do קולית נוספה בהצלחה לתאריך ${targetDate}${taskData.time ? ` בשעה ${taskData.time}` : ''}! 🎙️`,
+      taskData.time
+        ? `⏰ תזכורת קולית נוספה ל-${formattedDateLabel} בשעה ${taskData.time}! 🎙️`
+        : `משימת Must Do קולית נוספה בהצלחה ל-${formattedDateLabel}! 🎙️`,
       'success'
     );
   };

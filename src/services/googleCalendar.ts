@@ -379,6 +379,16 @@ export const createGoogleCalendarEvent = async (
     end
   };
 
+  if (params.time) {
+    payload.reminders = {
+      useDefault: false,
+      overrides: [
+        { method: 'popup', minutes: 10 },
+        { method: 'popup', minutes: 0 }
+      ]
+    };
+  }
+
   if (params.description?.trim()) {
     payload.description = params.description.trim();
   }
